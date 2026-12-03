@@ -15,11 +15,16 @@
         android:layout_marginHorizontal="3dp"
         android:layout_marginVertical="0dp"
         android:orientation="vertical">
-
+        <com.termux.app.terminal.BannerView
+            android:id="@+id/a9x_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:background="@color/black" />
         <androidx.drawerlayout.widget.DrawerLayout
             android:id="@+id/drawer_layout"
             android:layout_width="match_parent"
-            android:layout_alignParentTop="true"
+            android:layout_below="@id/a9x_banner"
             android:layout_above="@+id/terminal_toolbar_view_pager"
             android:layout_height="match_parent">
 

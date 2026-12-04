@@ -7,7 +7,16 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
+import android.util.Log;
 import android.view.View;
+
+import com.termux.shared.termux.TermuxConstants;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 /** Fixed rainbow banner above the terminal. Big letters are drawn as blocks, so no font is needed. */
 public class BannerView extends View {
@@ -35,6 +44,227 @@ public class BannerView extends View {
     private static final int[] RAINBOW = {
         0xFFFF3B30, 0xFFFF9500, 0xFFFFE600, 0xFF34E04A, 0xFF00D5FF, 0xFF4D7CFF, 0xFFD85BFF
     };
+
+    private static final String PICKER =
+        "#!/usr/bin/env python3\n" +
+        "\"\"\"ট্যাপ করে ফোনের ফাইল বেছে Termux-এর বর্তমান ফোল্ডারে কপি করো।\"\"\"\n" +
+        "import curses\n" +
+        "import filecmp\n" +
+        "import locale\n" +
+        "import os\n" +
+        "import shutil\n" +
+        "import subprocess\n" +
+        "import sys\n" +
+        "\n" +
+        "ROOT = os.path.expanduser(\"~/storage/shared\")\n" +
+        "\n" +
+        "\n" +
+        "def listing(folder):\n" +
+        "    try:\n" +
+        "        names = os.listdir(folder)\n" +
+        "    except OSError:\n" +
+        "        return [\"..\"]\n" +
+        "    names = [n for n in names if not n.startswith(\".\")]\n" +
+        "    names.sort(key=lambda n: (not os.path.isdir(os.path.join(folder, n)), n.lower()))\n" +
+        "    return [\"..\"] + names\n" +
+        "\n" +
+        "\n" +
+        "def free_name(dest, name):\n" +
+        "    \"\"\"আগের কোনো ফাইল যেন মুছে না যায়।\"\"\"\n" +
+        "    base, ext = os.path.splitext(name)\n" +
+        "    path = os.path.join(dest, name)\n" +
+        "    n = 1\n" +
+        "    while os.path.lexists(path):\n" +
+        "        path = os.path.join(dest, \"%s_%d%s\" % (base, n, ext))\n" +
+        "        n += 1\n" +
+        "    return path\n" +
+        "\n" +
+        "\n" +
+        "def run(path):\n" +
+        "    \"\"\".py আর .sh ফাইল সাথে সাথে চালাও।\"\"\"\n" +
+        "    ext = os.path.splitext(path)[1].lower()\n" +
+        "    program = {\".py\": sys.executable, \".sh\": \"bash\"}.get(ext)\n" +
+        "    if program is None:\n" +
+        "        print(\"Copied only (not a .py or .sh file)\")\n" +
+        "        return\n" +
+        "    print(\"----- Running -----\", flush=True)\n" +
+        "    try:\n" +
+        "        subprocess.call([program, os.path.abspath(path)])\n" +
+        "    except KeyboardInterrupt:\n" +
+        "        print(\"\\nStopped\")\n" +
+        "\n" +
+        "\n" +
+        "def put(screen, y, text, style=0):\n" +
+        "    height, width = screen.getmaxyx()\n" +
+        "    try:\n" +
+        "        screen.addnstr(y, 0, text, width - 1, style)\n" +
+        "    except curses.error:\n" +
+        "        pass\n" +
+        "\n" +
+        "\n" +
+        "def browse(screen):\n" +
+        "    try:\n" +
+        "        curses.curs_set(0)\n" +
+        "    except curses.error:\n" +
+        "        pass\n" +
+        "    curses.mousemask(curses.ALL_MOUSE_EVENTS)\n" +
+        "    curses.mouseinterval(0)\n" +
+        "    wheel_down = getattr(curses, \"BUTTON5_PRESSED\", 0x200000)\n" +
+        "    folder, items, top, sel = ROOT, listing(ROOT), 0, 0\n" +
+        "    typed = \"\"\n" +
+        "\n" +
+        "    while True:\n" +
+        "        height = screen.getmaxyx()[0]\n" +
+        "        rows = max(1, height - 2)\n" +
+        "        screen.erase()\n" +
+        "        put(screen, 0, \"[X Close]  \" + folder.replace(ROOT, \"Phone\", 1), curses.A_REVERSE)\n" +
+        "        for i, name in enumerate(items[top:top + rows]):\n" +
+        "            is_dir = os.path.isdir(os.path.join(folder, name))\n" +
+        "            number = top + i  # \"..\" is 0\n" +
+        "            text = \"%3d. %s%s\" % (number, name, \"/\" if is_dir and name != \"..\" else \"\")\n" +
+        "            put(screen, i + 1, text, curses.A_REVERSE if top + i == sel else 0)\n" +
+        "        put(screen, height - 1, \"Number: %s  (Enter = open)\" % typed if typed else \"Tap or type number   q = quit\")\n" +
+        "        screen.refresh()\n" +
+        "\n" +
+        "        key = screen.getch()\n" +
+        "        chosen = None\n" +
+        "        if key in (ord(\"q\"), 27):\n" +
+        "            return None\n" +
+        "        elif ord(\"0\") <= key <= ord(\"9\"):\n" +
+        "            typed = (typed + chr(key))[-5:]\n" +
+        "        elif key in (curses.KEY_BACKSPACE, 127, 8):\n" +
+        "            typed = typed[:-1]\n" +
+        "        elif typed and key in (10, 13, curses.KEY_ENTER):\n" +
+        "            if int(typed) < len(items):\n" +
+        "                chosen = sel = int(typed)\n" +
+        "            typed = \"\"\n" +
+        "        elif key == curses.KEY_UP:\n" +
+        "            sel = max(0, sel - 1)\n" +
+        "        elif key == curses.KEY_DOWN:\n" +
+        "            sel = min(len(items) - 1, sel + 1)\n" +
+        "        elif key in (10, 13, curses.KEY_ENTER):\n" +
+        "            chosen = sel\n" +
+        "        elif key == curses.KEY_MOUSE:\n" +
+        "            try:\n" +
+        "                _, _, y, _, button = curses.getmouse()\n" +
+        "            except curses.error:\n" +
+        "                continue\n" +
+        "            if button & curses.BUTTON4_PRESSED:\n" +
+        "                sel = max(0, sel - 3)\n" +
+        "            elif button & wheel_down:\n" +
+        "                sel = min(len(items) - 1, sel + 3)\n" +
+        "            elif button & (curses.BUTTON1_RELEASED | curses.BUTTON1_CLICKED):\n" +
+        "                if y == 0:\n" +
+        "                    return None\n" +
+        "                if 1 <= y <= rows and top + y - 1 < len(items):\n" +
+        "                    chosen = top + y - 1\n" +
+        "\n" +
+        "        if chosen is not None:\n" +
+        "            typed = \"\"\n" +
+        "            path = os.path.join(folder, items[chosen])\n" +
+        "            if items[chosen] == \"..\":\n" +
+        "                if folder != ROOT:\n" +
+        "                    folder = os.path.dirname(folder)\n" +
+        "                    items, top, sel = listing(folder), 0, 0\n" +
+        "                continue\n" +
+        "            if os.path.isdir(path):\n" +
+        "                folder, items, top, sel = path, listing(path), 0, 0\n" +
+        "                continue\n" +
+        "            return path\n" +
+        "\n" +
+        "        top = min(top, sel)\n" +
+        "        if sel >= top + rows:\n" +
+        "            top = sel - rows + 1\n" +
+        "\n" +
+        "\n" +
+        "def main():\n" +
+        "    if not os.path.isdir(ROOT):\n" +
+        "        print(\"First run: termux-setup-storage\")\n" +
+        "        return\n" +
+        "    locale.setlocale(locale.LC_ALL, \"\")\n" +
+        "    try:\n" +
+        "        source = curses.wrapper(browse)\n" +
+        "    except KeyboardInterrupt:\n" +
+        "        return\n" +
+        "    if source is None:\n" +
+        "        return\n" +
+        "    try:\n" +
+        "        target = os.path.join(os.getcwd(), os.path.basename(source))\n" +
+        "        # হুবহু একই ফাইল আগে থেকে থাকলে নতুন কপি বানানোর দরকার নেই\n" +
+        "        if not (os.path.isfile(target) and filecmp.cmp(source, target, shallow=False)):\n" +
+        "            target = free_name(os.getcwd(), os.path.basename(source))\n" +
+        "            shutil.copyfile(source, target)\n" +
+        "        print(\"Copied:\", os.path.basename(target))\n" +
+        "    except OSError as error:\n" +
+        "        print(\"Failed:\", error)\n" +
+        "        return\n" +
+        "    run(target)\n" +
+        "\n" +
+        "\n" +
+        "if __name__ == \"__main__\":\n" +
+        "    main()\n";
+
+    private static final String SHELL_STYLE =
+        "# 10X HASAN style. The app creates this file again after \"clear data\".\n" +
+        "[ -n \"$BASH_VERSION\" ] || return 0\n" +
+        "case $- in *i*) ;; *) return 0 ;; esac\n" +
+        "\n" +
+        "__hasan_n=$((RANDOM % 6))\n" +
+        "\n" +
+        "__hasan_prompt() {\n" +
+        "    __hasan_n=$(( (__hasan_n + 1) % 6 ))\n" +
+        "    local a=$((91 + __hasan_n))\n" +
+        "    local b=$((91 + (__hasan_n + 2) % 6))\n" +
+        "    local t=$((91 + (__hasan_n + 4) % 6))\n" +
+        "    PS1=\"\\[\\e[1;${a}m\\]╭─[\\[\\e[1;${b}m\\]10X-HASAN\\[\\e[1;${a}m\\]]─[\\[\\e[1;93m\\]\\w\\[\\e[1;${a}m\\]]\\n╰─➤ \\[\\e[1;${t}m\\]\"\n" +
+        "}\n" +
+        "PROMPT_COMMAND=__hasan_prompt\n" +
+        "PS0='\\e[0m'\n" +
+        "\n" +
+        "printf '\\e[1;%sm╭──────────────────────────────────────╮\\e[0m\\n' $((91 + __hasan_n))\n" +
+        "printf '  \\e[1;91m★ \\e[1;93mWELCOME \\e[1;92mTO \\e[1;96m10X \\e[1;94mHASAN \\e[1;95mOFFICIAL \\e[1;91m★\\e[0m\\n'\n" +
+        "printf '\\e[1;%sm╰──────────────────────────────────────╯\\e[0m\\n' $((91 + __hasan_n))\n" +
+        "printf '  \\e[1;96mBased on Termux (termux.dev)\\e[0m\\n'\n" +
+        "\n" +
+        "# cd with no name opens the file picker\n" +
+        "cd() {\n" +
+        "    if [ $# -ne 0 ]; then builtin cd \"$@\"; return; fi\n" +
+        "    if ! command -v python >/dev/null 2>&1; then\n" +
+        "        echo \"Installing python (first time only, internet needed)...\"\n" +
+        "        pkg install -y python || return 1\n" +
+        "    fi\n" +
+        "    if [ ! -d \"$HOME/storage/shared\" ]; then\n" +
+        "        termux-setup-storage\n" +
+        "        echo \"Tap Allow, then type cd again.\"\n" +
+        "        return\n" +
+        "    fi\n" +
+        "    python \"$PREFIX/share/hasan/pick.py\"\n" +
+        "}\n";
+
+    /** Writes the colour prompt and welcome text. Call only after the bootstrap is installed. */
+    public static void installStyle() {
+        File prefix = new File(TermuxConstants.TERMUX_PREFIX_DIR_PATH);
+        // Never create the prefix ourselves, or the bootstrap install would be skipped.
+        if (!new File(prefix, "bin/bash").exists()) return;
+        try {
+            File folder = new File(prefix, "etc/profile.d");
+            folder.mkdirs();
+            try (OutputStream out = new FileOutputStream(new File(folder, "zz-hasan.sh"))) {
+                out.write(SHELL_STYLE.getBytes(StandardCharsets.UTF_8));
+            }
+            File share = new File(prefix, "share/hasan");
+            share.mkdirs();
+            try (OutputStream out = new FileOutputStream(new File(share, "pick.py"))) {
+                out.write(PICKER.getBytes(StandardCharsets.UTF_8));
+            }
+            // Hide the default "Welcome to Termux" text.
+            File home = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
+            home.mkdirs();
+            new File(home, ".hushlogin").createNewFile();
+        } catch (IOException e) {
+            Log.w("BannerView", "Could not install shell style", e);
+        }
+    }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

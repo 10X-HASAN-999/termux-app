@@ -45,6 +45,123 @@ public class BannerView extends View {
         0xFFFF3B30, 0xFFFF9500, 0xFFFFE600, 0xFF34E04A, 0xFF00D5FF, 0xFF4D7CFF, 0xFFD85BFF
     };
 
+    private static final String AUTORUN =
+        "#!/usr/bin/env python3\n" +
+        "\"\"\"Run a .py or .sh file. Install what is missing, clear the screen, run again.\"\"\"\n" +
+        "import os\n" +
+        "import re\n" +
+        "import subprocess\n" +
+        "import sys\n" +
+        "\n" +
+        "# import name -> install command. Only well known packages install without asking.\n" +
+        "PIP = {\n" +
+        "    \"requests\": \"requests\", \"bs4\": \"beautifulsoup4\", \"colorama\": \"colorama\",\n" +
+        "    \"termcolor\": \"termcolor\", \"rich\": \"rich\", \"pyfiglet\": \"pyfiglet\", \"tqdm\": \"tqdm\",\n" +
+        "    \"flask\": \"flask\", \"telebot\": \"pyTelegramBotAPI\", \"telegram\": \"python-telegram-bot\",\n" +
+        "    \"telethon\": \"telethon\", \"yaml\": \"pyyaml\", \"dotenv\": \"python-dotenv\",\n" +
+        "    \"dateutil\": \"python-dateutil\", \"pytz\": \"pytz\", \"qrcode\": \"qrcode\",\n" +
+        "}\n" +
+        "PKG_MODULES = {\"PIL\": \"python-pillow\", \"numpy\": \"python-numpy\",\n" +
+        "               \"lxml\": \"python-lxml\", \"cryptography\": \"python-cryptography\"}\n" +
+        "COMMANDS = {name: name for name in\n" +
+        "            \"git nano wget curl php ruby ffmpeg zip unzip jq figlet toilet vim tree clang make\".split()}\n" +
+        "COMMANDS.update({\"node\": \"nodejs\", \"npm\": \"nodejs\", \"gcc\": \"clang\", \"pip\": \"python-pip\"})\n" +
+        "\n" +
+        "\n" +
+        "def yes(question):\n" +
+        "    try:\n" +
+        "        return input(question + \" [y/N]: \").strip().lower() == \"y\"\n" +
+        "    except (EOFError, KeyboardInterrupt):\n" +
+        "        return False\n" +
+        "\n" +
+        "\n" +
+        "def call(command):\n" +
+        "    print(\"\\n>>> Installing: \" + \" \".join(command[-1:]), flush=True)\n" +
+        "    try:\n" +
+        "        return subprocess.call(command) == 0\n" +
+        "    except OSError as error:\n" +
+        "        print(error)\n" +
+        "        return False\n" +
+        "\n" +
+        "\n" +
+        "def install_module(name):\n" +
+        "    if name in PKG_MODULES:\n" +
+        "        return call([\"pkg\", \"install\", \"-y\", PKG_MODULES[name]])\n" +
+        "    package = PIP.get(name)\n" +
+        "    if package is None:\n" +
+        "        print(\"\\n'%s' is not in the safe list. A wrong package can steal data.\" % name)\n" +
+        "        if not yes(\"Install '%s' anyway?\" % name):\n" +
+        "            return False\n" +
+        "        package = name\n" +
+        "    has_pip = subprocess.call([sys.executable, \"-m\", \"pip\", \"--version\"],\n" +
+        "                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0\n" +
+        "    if not has_pip and not call([\"pkg\", \"install\", \"-y\", \"python-pip\"]):\n" +
+        "        return False\n" +
+        "    return call([sys.executable, \"-m\", \"pip\", \"install\", package])\n" +
+        "\n" +
+        "\n" +
+        "def install_command(name):\n" +
+        "    package = COMMANDS.get(name)\n" +
+        "    if package is None:\n" +
+        "        if not yes(\"\\nCommand '%s' is missing. Try 'pkg install %s'?\" % (name, name)):\n" +
+        "            return False\n" +
+        "        package = name\n" +
+        "    return call([\"pkg\", \"install\", \"-y\", package])\n" +
+        "\n" +
+        "\n" +
+        "def run_once(command):\n" +
+        "    \"\"\"Run and show everything live, keeping the end of the error text.\"\"\"\n" +
+        "    process = subprocess.Popen(command, stderr=subprocess.PIPE)\n" +
+        "    tail = b\"\"\n" +
+        "    while True:\n" +
+        "        chunk = os.read(process.stderr.fileno(), 4096)\n" +
+        "        if not chunk:\n" +
+        "            break\n" +
+        "        sys.stderr.buffer.write(chunk)\n" +
+        "        sys.stderr.flush()\n" +
+        "        tail = (tail + chunk)[-8000:]\n" +
+        "    return process.wait(), tail.decode(\"utf-8\", \"replace\")\n" +
+        "\n" +
+        "\n" +
+        "def main(args):\n" +
+        "    if not args:\n" +
+        "        print(\"Use: run file.py\")\n" +
+        "        return 2\n" +
+        "    path = os.path.abspath(args[0])\n" +
+        "    extension = os.path.splitext(path)[1].lower()\n" +
+        "    program = {\".py\": sys.executable, \".sh\": \"bash\"}.get(extension)\n" +
+        "    if program is None:\n" +
+        "        print(\"Copied only (not a .py or .sh file)\")\n" +
+        "        return 0\n" +
+        "    tried = set()\n" +
+        "    while True:\n" +
+        "        print(\"----- Running -----\", flush=True)\n" +
+        "        code, errors = run_once([program, path] + args[1:])\n" +
+        "        module = re.search(r\"ModuleNotFoundError: No module named '([A-Za-z0-9_]+)\", errors)\n" +
+        "        command = re.search(r\"line \\d+: ([A-Za-z0-9_.+-]+): command not found\", errors)\n" +
+        "        if extension == \".py\" and code != 0 and module:\n" +
+        "            name, install = module.group(1), install_module\n" +
+        "        elif extension == \".sh\" and command:\n" +
+        "            name, install = command.group(1), install_command\n" +
+        "        else:\n" +
+        "            return code\n" +
+        "        if name in tried:\n" +
+        "            return code\n" +
+        "        tried.add(name)\n" +
+        "        if not install(name):\n" +
+        "            print(\"\\nNot installed: \" + name)\n" +
+        "            return code\n" +
+        "        print(\"\\nInstalled. Running again...\", flush=True)\n" +
+        "        subprocess.call(\"sleep 2; clear\", shell=True)\n" +
+        "\n" +
+        "\n" +
+        "if __name__ == \"__main__\":\n" +
+        "    try:\n" +
+        "        sys.exit(main(sys.argv[1:]))\n" +
+        "    except KeyboardInterrupt:\n" +
+        "        print(\"\\nStopped\")\n" +
+        "        sys.exit(130)\n";
+
     private static final String PICKER =
         "#!/usr/bin/env python3\n" +
         "\"\"\"ট্যাপ করে ফোনের ফাইল বেছে Termux-এর বর্তমান ফোল্ডারে কপি করো।\"\"\"\n" +
@@ -81,15 +198,10 @@ public class BannerView extends View {
         "\n" +
         "\n" +
         "def run(path):\n" +
-        "    \"\"\".py আর .sh ফাইল সাথে সাথে চালাও।\"\"\"\n" +
-        "    ext = os.path.splitext(path)[1].lower()\n" +
-        "    program = {\".py\": sys.executable, \".sh\": \"bash\"}.get(ext)\n" +
-        "    if program is None:\n" +
-        "        print(\"Copied only (not a .py or .sh file)\")\n" +
-        "        return\n" +
-        "    print(\"----- Running -----\", flush=True)\n" +
+        "    \"\"\".py and .sh files run right away; missing things get installed.\"\"\"\n" +
+        "    helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"autorun.py\")\n" +
         "    try:\n" +
-        "        subprocess.call([program, os.path.abspath(path)])\n" +
+        "        subprocess.call([sys.executable, helper, path])\n" +
         "    except KeyboardInterrupt:\n" +
         "        print(\"\\nStopped\")\n" +
         "\n" +
@@ -212,6 +324,7 @@ public class BannerView extends View {
         "__hasan_n=$((RANDOM % 6))\n" +
         "\n" +
         "__hasan_prompt() {\n" +
+        "    command_not_found_handle() { __hasan_missing \"$@\"; }\n" +
         "    __hasan_n=$(( (__hasan_n + 1) % 6 ))\n" +
         "    local a=$((91 + __hasan_n))\n" +
         "    local b=$((91 + (__hasan_n + 2) % 6))\n" +
@@ -239,6 +352,35 @@ public class BannerView extends View {
         "        return\n" +
         "    fi\n" +
         "    python \"$PREFIX/share/hasan/pick.py\"\n" +
+        "}\n" +
+        "\n" +
+        "# python file.py also installs missing modules\n" +
+        "python() {\n" +
+        "    if [[ $# -ge 1 && $1 == *.py && -f $1 ]]; then\n" +
+        "        command python \"$PREFIX/share/hasan/autorun.py\" \"$@\"\n" +
+        "    else\n" +
+        "        command python \"$@\"\n" +
+        "    fi\n" +
+        "}\n" +
+        "\n" +
+        "# A well known command is missing: install it, then run it again\n" +
+        "__hasan_missing() {\n" +
+        "    local package=\"\"\n" +
+        "    case $1 in\n" +
+        "        git|nano|wget|curl|php|ruby|ffmpeg|zip|unzip|jq|figlet|toilet|vim|tree|clang|make|python) package=$1 ;;\n" +
+        "        node|npm) package=nodejs ;;\n" +
+        "        gcc) package=clang ;;\n" +
+        "        pip) package=python-pip ;;\n" +
+        "    esac\n" +
+        "    if [ -z \"$package\" ] || [ -n \"$__hasan_installing\" ]; then\n" +
+        "        echo \"$1: command not found\" >&2\n" +
+        "        return 127\n" +
+        "    fi\n" +
+        "    echo \">>> Installing: $package\"\n" +
+        "    pkg install -y \"$package\" || return 127\n" +
+        "    clear\n" +
+        "    __hasan_installing=1\n" +
+        "    \"$@\"\n" +
         "}\n";
 
     /** Writes the colour prompt and welcome text. Call only after the bootstrap is installed. */
@@ -256,6 +398,9 @@ public class BannerView extends View {
             share.mkdirs();
             try (OutputStream out = new FileOutputStream(new File(share, "pick.py"))) {
                 out.write(PICKER.getBytes(StandardCharsets.UTF_8));
+            }
+            try (OutputStream out = new FileOutputStream(new File(share, "autorun.py"))) {
+                out.write(AUTORUN.getBytes(StandardCharsets.UTF_8));
             }
             // Hide the default "Welcome to Termux" text.
             File home = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);

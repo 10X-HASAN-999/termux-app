@@ -337,7 +337,7 @@ public class BannerView extends View {
         "printf '\\e[1;%sm╭──────────────────────────────────────╮\\e[0m\\n' $((91 + __hasan_n))\n" +
         "printf '  \\e[1;91m★ \\e[1;93mWELCOME \\e[1;92mTO \\e[1;96m10X \\e[1;94mHASAN \\e[1;95mOFFICIAL \\e[1;91m★\\e[0m\\n'\n" +
         "printf '\\e[1;%sm╰──────────────────────────────────────╯\\e[0m\\n' $((91 + __hasan_n))\n" +
-        "printf '  \\e[1;96mBased on Termux (termux.dev)\\e[0m\\n'\n" +
+        "printf '  \\e[1;96mBased on 10X HASAN OFFICIAL | (HASAN.DEV)\\e[0m\\n'\n" +
         "\n" +
         "# cd with no name opens the file picker\n" +
         "cd() {\n" +

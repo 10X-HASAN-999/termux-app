@@ -61,6 +61,7 @@ public class BannerView extends View {
         "    \"telethon\": \"telethon\", \"yaml\": \"pyyaml\", \"dotenv\": \"python-dotenv\",\n" +
         "    \"dateutil\": \"python-dateutil\", \"pytz\": \"pytz\", \"qrcode\": \"qrcode\",\n" +
         "    \"jwt\": \"PyJWT\", \"serial\": \"pyserial\", \"socks\": \"PySocks\", \"httpx\": \"httpx\", \"tabulate\": \"tabulate\",\n" +
+        "    \"Crypto\": \"pycryptodome\", \"Cryptodome\": \"pycryptodomex\", \"cv2\": \"opencv-python\", \"sklearn\": \"scikit-learn\",\n" +
         "}\n" +
         "PKG_MODULES = {\"PIL\": \"python-pillow\", \"numpy\": \"python-numpy\",\n" +
         "               \"lxml\": \"python-lxml\", \"cryptography\": \"python-cryptography\"}\n" +
@@ -88,25 +89,15 @@ public class BannerView extends View {
         "def install_module(name):\n" +
         "    if name in PKG_MODULES:\n" +
         "        return call([\"pkg\", \"install\", \"-y\", PKG_MODULES[name]])\n" +
-        "    package = PIP.get(name)\n" +
-        "    if package is None:\n" +
-        "        print(\"\\n'%s' is not in the safe list. A wrong package can steal data.\" % name)\n" +
-        "        if not yes(\"Install '%s' anyway?\" % name):\n" +
-        "            return False\n" +
-        "        package = name\n" +
-        "    has_pip = subprocess.call([sys.executable, \"-m\", \"pip\", \"--version\"],\n" +
-        "                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0\n" +
-        "    if not has_pip and not call([\"pkg\", \"install\", \"-y\", \"python-pip\"]):\n" +
-        "        return False\n" +
-        "    return call([sys.executable, \"-m\", \"pip\", \"install\", package])\n" +
+        "    package = PIP.get(name, name)\n" +
+        "    call([\"pkg\", \"install\", \"-y\", \"clang\", \"make\", \"python-pip\", \"libffi\", \"openssl\"])\n" +
+        "    if call([sys.executable, \"-m\", \"pip\", \"install\", package]):\n" +
+        "        return True\n" +
+        "    return call([sys.executable, \"-m\", \"pip\", \"install\", \"--break-system-packages\", package])\n" +
         "\n" +
         "\n" +
         "def install_command(name):\n" +
-        "    package = COMMANDS.get(name)\n" +
-        "    if package is None:\n" +
-        "        if not yes(\"\\nCommand '%s' is missing. Try 'pkg install %s'?\" % (name, name)):\n" +
-        "            return False\n" +
-        "        package = name\n" +
+        "    package = COMMANDS.get(name, name)\n" +
         "    return call([\"pkg\", \"install\", \"-y\", package])\n" +
         "\n" +
         "\n" +
@@ -373,6 +364,7 @@ public class BannerView extends View {
         "        node|npm) package=nodejs ;;\n" +
         "        gcc) package=clang ;;\n" +
         "        pip) package=python-pip ;;\n" +
+        "        *) apt-cache show \"$1\" >/dev/null 2>&1 && package=$1 ;;\n" +
         "    esac\n" +
         "    if [ -z \"$package\" ] || [ -n \"$__hasan_installing\" ]; then\n" +
         "        echo \"$1: command not found\" >&2\n" +

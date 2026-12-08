@@ -15,7 +15,12 @@
         android:layout_marginHorizontal="3dp"
         android:layout_marginVertical="0dp"
         android:orientation="vertical">
-                <ImageView
+        <TextureView
+            android:id="@+id/a9x_bg_video"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+        <ImageView
             android:id="@+id/a9x_bg_image"
             android:layout_width="match_parent"
             android:layout_height="match_parent"

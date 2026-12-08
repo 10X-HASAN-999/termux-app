@@ -60,6 +60,7 @@ public class BannerView extends View {
         "    \"flask\": \"flask\", \"telebot\": \"pyTelegramBotAPI\", \"telegram\": \"python-telegram-bot\",\n" +
         "    \"telethon\": \"telethon\", \"yaml\": \"pyyaml\", \"dotenv\": \"python-dotenv\",\n" +
         "    \"dateutil\": \"python-dateutil\", \"pytz\": \"pytz\", \"qrcode\": \"qrcode\",\n" +
+        "    \"jwt\": \"PyJWT\", \"serial\": \"pyserial\", \"socks\": \"PySocks\", \"httpx\": \"httpx\", \"tabulate\": \"tabulate\",\n" +
         "}\n" +
         "PKG_MODULES = {\"PIL\": \"python-pillow\", \"numpy\": \"python-numpy\",\n" +
         "               \"lxml\": \"python-lxml\", \"cryptography\": \"python-cryptography\"}\n" +
@@ -378,10 +379,17 @@ public class BannerView extends View {
         "        return 127\n" +
         "    fi\n" +
         "    echo \">>> Installing: $package\"\n" +
-        "    pkg install -y \"$package\" || return 127\n" +
+                "    __hasan_installing=1\n" +
+        "    if ! pkg install -y \"$package\"; then\n" +
+        "        unset __hasan_installing\n" +
+        "        return 127\n" +
+        "    fi\n" +
         "    clear\n" +
-        "    __hasan_installing=1\n" +
+        "    hash -r\n" +
         "    \"$@\"\n" +
+        "    local rc=$?\n" +
+        "    unset __hasan_installing\n" +
+        "    return $rc\n" +
         "}\n";
 
     /** Writes the colour prompt and welcome text. Call only after the bootstrap is installed. */

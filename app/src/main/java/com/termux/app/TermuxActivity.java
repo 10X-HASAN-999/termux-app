@@ -252,6 +252,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         setToggleKeyboardView();
 
         registerForContextMenu(mTerminalView);
+       
+        A9xBackground.init(this);
 
         FileReceiverActivity.updateFileReceiverActivityComponentsState(this);
 
@@ -649,6 +651,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         menu.add(Menu.NONE, CONTEXT_MENU_HELP_ID, Menu.NONE, R.string.action_open_help);
         menu.add(Menu.NONE, CONTEXT_MENU_SETTINGS_ID, Menu.NONE, R.string.action_open_settings);
         menu.add(Menu.NONE, CONTEXT_MENU_REPORT_ID, Menu.NONE, R.string.action_report_issue);
+        menu.add(Menu.NONE, A9xBackground.MENU_CHANGE, Menu.NONE, "Change Background");
+        menu.add(Menu.NONE, A9xBackground.MENU_REMOVE, Menu.NONE, "Remove Background");
     }
 
     /** Hook system menu to show context menu instead. */
@@ -698,6 +702,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 return true;
             case CONTEXT_MENU_REPORT_ID:
                 mTermuxTerminalViewClient.reportIssueFromTranscript();
+                return true;            
+            case A9xBackground.MENU_CHANGE:
+                A9xBackground.pick(this);
+                return true;
+            case A9xBackground.MENU_REMOVE:
+                A9xBackground.remove(this);
                 return true;
             default:
                 return super.onContextItemSelected(item);
@@ -794,6 +804,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         Logger.logVerbose(LOG_TAG, "onActivityResult: requestCode: " + requestCode + ", resultCode: "  + resultCode + ", data: "  + IntentUtils.getIntentString(data));
+                A9xBackground.onResult(this, requestCode, resultCode, data);
         if (requestCode == PermissionUtils.REQUEST_GRANT_STORAGE_PERMISSION) {
             requestStoragePermission(true);
         }
